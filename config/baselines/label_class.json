@@ -1,0 +1,12 @@
+{
+  "type": "categorical",
+  "distribution": {
+    "car": 0.448,
+    "person": 0.327,
+    "truck": 0.09,
+    "bike": 0.135
+  },
+  "total_samples": 1000,
+  "saved_at": "2026-06-09T21:54:21.070886+00:00",
+  "n_samples": 1000
+}

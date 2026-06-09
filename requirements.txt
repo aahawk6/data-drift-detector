@@ -1,0 +1,10 @@
+anthropic>=0.25.0
+scipy>=1.13.0
+numpy>=1.26.0
+pandas>=2.2.0
+PyYAML>=6.0
+slack-sdk>=3.27.0
+apache-airflow>=2.9.0
+opencv-python>=4.9.0
+pyarrow>=16.0.0
+pytest>=8.0.0
