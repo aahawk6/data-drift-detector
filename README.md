@@ -32,19 +32,18 @@ When drift is detected the agent:
 ## Quickstart
 
 ```bash
-# 1. Clone and install
 git clone https://github.com/aahawk6/data-drift-detector
 cd data-drift-detector
 pip install -r requirements.txt
 
-# 2. Set your API key
+# Set your API key
 cp .env.example .env
 # add ANTHROPIC_API_KEY to .env
 
-# 3. Run clean (no drift)
+# Run clean (no drift)
 python run_local.py
 
-# 4. Run with injected drift to see violations + LLM analysis
+# Run with injected drift to see violations + LLM analysis
 python run_local.py --drift
 ```
 
@@ -58,50 +57,77 @@ No Airflow or warehouse needed for local development — `run_local.py` auto-gen
 === Data Drift Detector — Local Run (DRIFTED) ===
 
 [2/5] Running statistical comparisons...
-[comparator] image_brightness      drift_score=0.4821  type=numeric
-[comparator] label_class           drift_score=0.3847  type=categorical
+[comparator] image_brightness          drift_score=0.7318  type=numeric
+[comparator] image_contrast            drift_score=0.7564  type=numeric
+[comparator] bounding_box_area         drift_score=0.7432  type=numeric
+[comparator] aspect_ratio              drift_score=0.7420  type=numeric
+[comparator] confidence_score          drift_score=0.7522  type=numeric
+[comparator] image_source              drift_score=0.3719  type=categorical
+[comparator] label_class               drift_score=0.3130  type=categorical
 
 ═══════════════════════════════════════════════════════
   OVERALL SEVERITY : CRITICAL
   Features checked : 7
-  Healthy          : 5
+  Healthy          : 0
   Warnings         : 0
-  Critical         : 2
+  Critical         : 7
 ═══════════════════════════════════════════════════════
 
 Violations:
-  🔴 [CRITICAL ] image_brightness          score=0.4821
-  🔴 [CRITICAL ] label_class               score=0.3847
+  🔴 [CRITICAL] image_brightness     score=0.7318
+  🔴 [CRITICAL] image_contrast       score=0.7564
+  🔴 [CRITICAL] bounding_box_area    score=0.7432
+  🔴 [CRITICAL] aspect_ratio         score=0.7420
+  🔴 [CRITICAL] confidence_score     score=0.7522
+  🔴 [CRITICAL] image_source         score=0.3719
+  🔴 [CRITICAL] label_class          score=0.3130
 
 Executive summary:
-  Two critical drift violations detected in the CV pipeline. Image brightness
-  has shifted significantly upward, suggesting a change in capture environment
-  or camera hardware. Label class distribution shows trucks dominating at 45%
-  vs 10% at training time, which will likely degrade pedestrian and cyclist
-  detection accuracy.
+  CRITICAL data drift across all 7 monitored features — production traffic
+  is now dominated by camera_C (74.4%, up from 24.5%), which is likely
+  producing brighter, higher-contrast images and a dramatically different
+  object mix (trucks surged from 9% to 46.6%). All numeric features show
+  severe distributional shift (KS > 0.55, PSI = 1.0, p = 0.0), and model
+  confidence scores have shifted upward in a way that may mask degraded
+  accuracy on underrepresented classes. Immediate investigation of the
+  camera_C pipeline and a model retraining cycle are strongly recommended.
 
 Retrain recommended: Yes 🔁
-  → Critical drift detected in features directly used by the CV model.
+  → All seven features show critical drift indicating a fundamental shift
+    in production data distribution — dominated by camera_C and truck-heavy
+    scenes — requiring retraining with representative data to restore accuracy.
 
 Per-violation analysis:
 
-  Feature    : image_brightness
-  Root cause : Mean pixel brightness shifted from 0.50 to 0.71, likely caused
-               by a lighting change in the capture environment or a camera
-               firmware update affecting exposure settings.
-  Remediation: Audit the image ingestion pipeline for hardware changes and
-               re-normalise brightness in the preprocessing step.
-  Model impact: Yes ⚠️ — Brightness shift will cause the model to receive
-               out-of-distribution inputs, reducing detection confidence.
+  Feature    : image_source
+  Root cause : Camera_C share jumped from 24.5% to 74.4% while cameras A
+               and B dropped sharply, suggesting cameras A/B are partially
+               offline, throttled, or a routing change occurred.
+  Remediation: Check the health and connectivity of cameras A and B
+               immediately; review any recent infrastructure changes.
+  Model impact: Yes ⚠️ — Source imbalance means the model is evaluated
+               predominantly on one camera's characteristics it may not
+               have been adequately trained on.
 
   Feature    : label_class
-  Root cause : Truck class jumped from 10% to 45%, suggesting a new data
-               source (highway camera feed) was added to the pipeline without
-               rebalancing the training distribution.
-  Remediation: Identify the new data source, rebalance the training dataset,
-               and retrain with the updated class distribution.
-  Model impact: Yes ⚠️ — Severe class imbalance will cause the model to
-               over-predict trucks and under-detect pedestrians and cyclists.
+  Root cause : Camera_C likely covers a location with heavy truck traffic
+               (e.g. a loading dock or highway), causing trucks to surge
+               from 9% to 46.6% while car and person classes declined.
+  Remediation: Enrich the training set with more truck examples from
+               camera_C's distribution and evaluate per-class precision/recall.
+  Model impact: Yes ⚠️ — The model was trained with trucks as only 9% of
+               data; a 5× increase in truck prevalence will expose weakness
+               in truck detection and skew aggregate metrics.
+
+  Feature    : image_brightness
+  Root cause : Camera_C's dominance combined with different exposure or
+               lighting conditions is driving mean brightness from 0.497
+               to 0.694.
+  Remediation: Apply adaptive histogram equalization or exposure
+               normalization in the preprocessing pipeline.
+  Model impact: Yes ⚠️ — Significant brightness shifts degrade feature
+               extraction in models not trained with sufficient brightness
+               augmentation.
 ```
 
 ---
